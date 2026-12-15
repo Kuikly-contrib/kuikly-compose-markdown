@@ -23,11 +23,14 @@ import com.tencent.kuikly.compose.ui.unit.LayoutDirection
 import com.tencent.kuikly.compose.ui.unit.dp
 import com.tencent.kuiklybase.markdown.compose.LocalMarkdownColors
 import com.tencent.kuiklybase.markdown.compose.LocalMarkdownCodeHighlighter
+import com.tencent.kuiklybase.markdown.compose.LocalMarkdownCustomBlockRenderers
 import com.tencent.kuiklybase.markdown.compose.LocalMarkdownDimens
 import com.tencent.kuiklybase.markdown.compose.LocalMarkdownPadding
 import com.tencent.kuiklybase.markdown.compose.LocalMarkdownTypography
 import com.tencent.kuiklybase.markdown.compose.elements.material.MarkdownBasicText
+import com.tencent.kuiklybase.markdown.model.MarkdownCustomBlock
 import com.tencent.kuiklybase.markdown.model.buildHighlightedCodeString
+import com.tencent.kuiklybase.markdown.model.resolveMarkdownCustomBlockRenderer
 import com.tencent.kuiklybase.markdown.model.sliceForChunk
 import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.ASTNode
@@ -151,7 +154,20 @@ fun MarkdownCodeFence(
         val start = node.children[2].startOffset
         val minCodeFenceCount = if (language != null && node.children.size > 3) 3 else 2
         val end = node.children[(node.children.size - 2).coerceAtLeast(minCodeFenceCount)].endOffset
-        block(content.subSequence(start, end).toString().replaceIndent(), language, style)
+        val body = content.subSequence(start, end).toString().replaceIndent()
+        val customRenderer = resolveMarkdownCustomBlockRenderer(language, LocalMarkdownCustomBlockRenderers.current)
+        if (customRenderer != null) {
+            val isComplete = node.findChildOfType(MarkdownTokenTypes.CODE_FENCE_END) != null
+            customRenderer.Render(
+                MarkdownCustomBlock(
+                    type = language?.trim().orEmpty(),
+                    payload = body,
+                    isComplete = isComplete,
+                ),
+            )
+            return
+        }
+        block(body, language, style)
     } else {
         // invalid code block, skipping
     }

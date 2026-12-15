@@ -17,6 +17,7 @@ import com.tencent.kuiklybase.markdown.model.MarkdownAnimations
 import com.tencent.kuiklybase.markdown.model.MarkdownAnnotator
 import com.tencent.kuiklybase.markdown.model.MarkdownColors
 import com.tencent.kuiklybase.markdown.model.MarkdownCodeHighlighter
+import com.tencent.kuiklybase.markdown.model.MarkdownCustomBlockRenderer
 import com.tencent.kuiklybase.markdown.model.MarkdownDimens
 import com.tencent.kuiklybase.markdown.model.MarkdownExtendedSpans
 import com.tencent.kuiklybase.markdown.model.MarkdownEmojiShortcodes
@@ -140,3 +141,8 @@ val LocalMarkdownRenderCache = staticCompositionLocalOf<MarkdownRenderCache?> { 
 
 /** Generation for inline text affected by a late Markdown reference definition. */
 val LocalMarkdownBlockLinkGeneration = staticCompositionLocalOf { 0 }
+
+/** Custom block/card renderers keyed by fenced code block language (e.g. "metrics", "card:order"). */
+val LocalMarkdownCustomBlockRenderers = staticCompositionLocalOf<Map<String, MarkdownCustomBlockRenderer>> {
+    emptyMap()
+}

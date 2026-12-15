@@ -90,4 +90,27 @@ class IncrementalStreamingRenderTest {
         assertTrue(block.node.endOffset <= block.source.length)
         assertTrue(block.node.children.isNotEmpty())
     }
+
+    @Test
+    fun `stable segments pack within budget and keep completed segments untouched`() = runBlocking {
+        val state = state()
+        var index = 0
+        while (state.stableSegmentCount.value < 2 && index < 30) {
+            state.append("Paragraph ${index++}.\n\n")
+        }
+        assertEquals(2, state.stableSegmentCount.value)
+        val firstSegment = state.stableSegmentFlow(0).value
+        assertEquals(8, firstSegment?.blocks?.size)
+        val secondSegmentBlocksBefore = state.stableSegmentFlow(1).value?.blocks?.size ?: 0
+        assertTrue(secondSegmentBlocksBefore > 0)
+
+        state.append("Paragraph ${index++}.\n\n")
+        state.append("Paragraph ${index}.\n\n")
+        assertSame(firstSegment, state.stableSegmentFlow(0).value)
+        assertTrue((state.stableSegmentFlow(1).value?.blocks?.size ?: 0) >= secondSegmentBlocksBefore)
+
+        state.reset()
+        assertEquals(0, state.stableSegmentCount.value)
+        assertEquals(null, state.stableSegmentFlow(0).value)
+    }
 }

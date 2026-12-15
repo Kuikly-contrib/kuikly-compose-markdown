@@ -87,6 +87,7 @@ fun Markdown(
     animations: MarkdownAnimations = markdownAnimations(),
     referenceLinkHandler: ReferenceLinkHandler = remember { ReferenceLinkHandlerImpl() },
     emojiShortcodes: MarkdownEmojiShortcodes? = LocalMarkdownEmojiShortcodes.current,
+    customBlockRenderers: Map<String, com.tencent.kuiklybase.markdown.model.MarkdownCustomBlockRenderer> = LocalMarkdownCustomBlockRenderers.current,
     loading: @Composable (modifier: Modifier) -> Unit = { Box(modifier = modifier) },
     success: @Composable (state: MarkdownState, components: MarkdownComponents, modifier: Modifier) -> Unit = { state, components, modifier ->
         MarkdownSuccess(state = state, components = components, modifier = modifier)
@@ -114,6 +115,7 @@ fun Markdown(
         animations = animations,
         referenceLinkHandler = referenceLinkHandler,
         emojiShortcodes = emojiShortcodes,
+        customBlockRenderers = customBlockRenderers,
         loading = loading,
         success = success,
         error = error
@@ -157,6 +159,7 @@ fun Markdown(
     animations: MarkdownAnimations = markdownAnimations(),
     referenceLinkHandler: ReferenceLinkHandler = state.referenceLinkHandler,
     emojiShortcodes: MarkdownEmojiShortcodes? = LocalMarkdownEmojiShortcodes.current,
+    customBlockRenderers: Map<String, com.tencent.kuiklybase.markdown.model.MarkdownCustomBlockRenderer> = LocalMarkdownCustomBlockRenderers.current,
     loading: @Composable (modifier: Modifier) -> Unit = { Box(modifier = modifier) },
     success: @Composable (state: MarkdownState, components: MarkdownComponents, modifier: Modifier) -> Unit = { state, components, modifier ->
         MarkdownSuccess(state = state, components = components, modifier = modifier)
@@ -177,6 +180,7 @@ fun Markdown(
         LocalMarkdownComponents provides components,
         LocalMarkdownAnimations provides animations,
         LocalMarkdownEmojiShortcodes provides emojiShortcodes,
+        LocalMarkdownCustomBlockRenderers provides customBlockRenderers,
     ) {
         success(state, components, modifier)
     }
@@ -205,6 +209,7 @@ fun Markdown(
     animations: MarkdownAnimations = markdownAnimations(),
     referenceLinkHandler: ReferenceLinkHandler = streamingMarkdownState.referenceLinkHandler,
     emojiShortcodes: MarkdownEmojiShortcodes? = LocalMarkdownEmojiShortcodes.current,
+    customBlockRenderers: Map<String, com.tencent.kuiklybase.markdown.model.MarkdownCustomBlockRenderer> = LocalMarkdownCustomBlockRenderers.current,
     success: @Composable (state: StreamingMarkdownState, components: MarkdownComponents, modifier: Modifier) -> Unit =
         { state, markdownComponents, successModifier ->
             StreamingMarkdownContent(
@@ -228,6 +233,7 @@ fun Markdown(
         LocalMarkdownComponents provides components,
         LocalMarkdownAnimations provides animations,
         LocalMarkdownEmojiShortcodes provides emojiShortcodes,
+        LocalMarkdownCustomBlockRenderers provides customBlockRenderers,
     ) {
         success(streamingMarkdownState, components, modifier)
     }

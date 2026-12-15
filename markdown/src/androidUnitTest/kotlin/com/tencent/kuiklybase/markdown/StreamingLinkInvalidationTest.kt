@@ -81,7 +81,10 @@ class StreamingLinkInvalidationTest {
         val segmentsAfter = state.stableRenderSegments.value
         assertTrue(segmentsAfter.size >= segmentsBefore.size)
         assertEquals(originalSegment.id, segmentsAfter.first().id)
-        assertEquals(originalSegment.blocks, segmentsAfter.first().blocks)
+        assertEquals(
+            originalSegment.blocks,
+            segmentsAfter.first().blocks.take(originalSegment.blocks.size),
+        )
         assertEquals("https://example.com", state.referenceLinkHandler.find("[ref]"))
     }
 

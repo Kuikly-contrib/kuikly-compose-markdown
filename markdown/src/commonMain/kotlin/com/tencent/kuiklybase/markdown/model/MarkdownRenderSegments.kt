@@ -77,3 +77,52 @@ private fun MarkdownRenderBlock.needsIsolatedRenderSegment(): Boolean {
         name == "HTML_BLOCK" ||
         name == "IMAGE"
 }
+
+/** Appends newly stabilized blocks, packing into the trailing non-isolated segment while within budget. */
+internal fun List<MarkdownRenderSegment>.appendRenderBlocks(
+    newBlocks: List<MarkdownRenderBlock>,
+    budget: MarkdownRenderSegmentBudget = MarkdownRenderSegmentBudget(),
+): List<MarkdownRenderSegment> {
+    if (newBlocks.isEmpty()) return this
+    val result = toMutableList()
+    var pending = mutableListOf<MarkdownRenderBlock>()
+    var pendingChars = 0
+
+    val last = result.lastOrNull()
+    if (last != null && !last.isolated && last.blocks.size < budget.maxBlocks && last.characters < budget.maxCharacters) {
+        result.removeAt(result.lastIndex)
+        pending.addAll(last.blocks)
+        pendingChars = last.characters
+    }
+
+    fun flush() {
+        if (pending.isEmpty()) return
+        result += MarkdownRenderSegment(
+            id = pending.first().id,
+            blocks = pending.toList(),
+            isolated = false,
+        )
+        pending = mutableListOf()
+        pendingChars = 0
+    }
+
+    newBlocks.forEach { block ->
+        val isolated = block.needsIsolatedRenderSegment()
+        if (isolated) {
+            flush()
+            result += MarkdownRenderSegment(
+                id = block.id,
+                blocks = listOf(block),
+                isolated = true,
+            )
+        } else {
+            val wouldExceed = pending.isNotEmpty() &&
+                (pendingChars + block.source.length > budget.maxCharacters || pending.size + 1 > budget.maxBlocks)
+            if (wouldExceed) flush()
+            pending += block
+            pendingChars += block.source.length
+        }
+    }
+    flush()
+    return result
+}

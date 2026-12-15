@@ -50,6 +50,10 @@ interface StreamingMarkdownState {
     val stableBlocks: StateFlow<List<MarkdownRenderBlock>>
     val stableBlockSlots: StateFlow<List<StableBlockSlot>>
     val stableRenderSegments: StateFlow<List<MarkdownRenderSegment>>
+    /** Number of stable render segments; changes only when a new segment is created. */
+    val stableSegmentCount: StateFlow<Int>
+    /** Per-segment flow so completed segments do not recompose when trailing segments grow. */
+    fun stableSegmentFlow(index: Int): StateFlow<MarkdownRenderSegment?>
     val unstableBlocks: StateFlow<List<MarkdownRenderBlock>>
     val hasRenderableBlocks: StateFlow<Boolean>
     val diagnostics: StateFlow<Diagnostics>
@@ -208,6 +212,31 @@ internal class StreamingMarkdownStateImpl(
     override val stableRenderSegments: StateFlow<List<MarkdownRenderSegment>> =
         stableRenderSegmentFlow.asStateFlow()
 
+    private val stableSegmentCountFlow = MutableStateFlow(0)
+    override val stableSegmentCount: StateFlow<Int> = stableSegmentCountFlow.asStateFlow()
+
+    private val stableSegmentFlows = mutableMapOf<Int, MutableStateFlow<MarkdownRenderSegment?>>()
+    override fun stableSegmentFlow(index: Int): StateFlow<MarkdownRenderSegment?> =
+        stableSegmentFlows.getOrPut(index) {
+            MutableStateFlow(stableRenderSegmentFlow.value.getOrNull(index))
+        }.asStateFlow()
+
+    private fun publishSegments(segments: List<MarkdownRenderSegment>) {
+        stableRenderSegmentFlow.value = segments
+        segments.forEachIndexed { index, segment ->
+            val flow = stableSegmentFlows.getOrPut(index) { MutableStateFlow(segment) }
+            if (flow.value !== segment) flow.value = segment
+        }
+        stableSegmentFlows.forEach { (index, flow) ->
+            if (index >= segments.size && flow.value != null) {
+                flow.value = null
+            }
+        }
+        if (stableSegmentCountFlow.value != segments.size) {
+            stableSegmentCountFlow.value = segments.size
+        }
+    }
+
     private val unstableBlockFlow = MutableStateFlow(emptyList<MarkdownRenderBlock>())
     override val unstableBlocks: StateFlow<List<MarkdownRenderBlock>> = unstableBlockFlow.asStateFlow()
 
@@ -337,7 +366,7 @@ internal class StreamingMarkdownStateImpl(
         contentRevisionFlow.value++
         stableBlockFlow.value = emptyList()
         stableBlockSlotFlow.value = emptyList()
-        stableRenderSegmentFlow.value = emptyList()
+        publishSegments(emptyList())
         unstableBlockFlow.value = emptyList()
         hasRenderableBlocksFlow.value = false
         diagnosticsFlow.value = StreamingMarkdownState.Diagnostics()
@@ -551,14 +580,14 @@ internal class StreamingMarkdownStateImpl(
                 }
                 if (changed) segment.copy(blocks = blocks) else segment
             }
-            val appendedSegments = pending.nextStable
-                .drop(session.segmentedBlockCount)
-                .asRenderSegments()
-            val segments = retainedSegments + appendedSegments
+            val appendedSegments = retainedSegments.appendRenderBlocks(
+                pending.nextStable.drop(session.segmentedBlockCount),
+            )
+            val segments = appendedSegments
             session.stableRenderSegments = segments
             session.segmentedBlockCount = pending.nextStable.size
             if (segments !== stableRenderSegmentFlow.value) {
-                stableRenderSegmentFlow.value = segments
+                publishSegments(segments)
             }
         }
         unstableBlockFlow.value = if (finalChildren == null) pending.nextTail else emptyList()

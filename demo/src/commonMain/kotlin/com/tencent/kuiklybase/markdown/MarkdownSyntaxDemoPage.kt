@@ -37,6 +37,7 @@ import com.tencent.kuikly.core.annotations.Page
 import com.tencent.kuiklybase.markdown.annotator.LocalUriHandler
 import com.tencent.kuiklybase.markdown.annotator.UriHandler
 import com.tencent.kuiklybase.markdown.compose.LocalMarkdownColors
+import com.tencent.kuiklybase.markdown.compose.LocalMarkdownCustomBlockRenderers
 import com.tencent.kuiklybase.markdown.compose.LocalMarkdownDimens
 import com.tencent.kuiklybase.markdown.compose.LocalMarkdownPadding
 import com.tencent.kuiklybase.markdown.compose.LocalMarkdownTypography
@@ -47,8 +48,10 @@ import com.tencent.kuiklybase.markdown.compose.rememberStreamingMarkdownHost
 import com.tencent.kuiklybase.markdown.compose.rememberStreamingMarkdownListState
 import com.tencent.kuiklybase.markdown.compose.components.markdownComponents
 import com.tencent.kuiklybase.markdown.demo.DemoImageLinkHandler
+import com.tencent.kuiklybase.markdown.demo.DEMO_CUSTOM_CARDS_MARKDOWN
 import com.tencent.kuiklybase.markdown.demo.markdownColor
 import com.tencent.kuiklybase.markdown.demo.markdownTypography
+import com.tencent.kuiklybase.markdown.demo.rememberDemoCustomBlockRenderers
 import com.tencent.kuiklybase.markdown.model.StreamingMarkdownState
 import com.tencent.kuiklybase.markdown.model.RecompositionCounters
 import com.tencent.kuiklybase.markdown.model.MarkdownColors
@@ -98,6 +101,7 @@ class MarkdownSyntaxDemoPage : ComposeContainer() {
         val dimens = remember { markdownDimens() }
         val extendedSpans = remember { freshExtendedSpans }
         val components = remember { markdownComponents() }
+        val customBlockRenderers = rememberDemoCustomBlockRenderers()
         val uriHandler = remember {
             object : UriHandler {
                 override suspend fun openUri(uri: String) = withContext(Dispatchers.Main) {
@@ -133,7 +137,8 @@ class MarkdownSyntaxDemoPage : ComposeContainer() {
             heightSlotCount.intValue = 0
             state.recompositionCounters.reset()
             state.reset()
-            val source = withContext(Dispatchers.IO) { getAssets(TEST_DOCUMENT) }
+            val rawAssets = withContext(Dispatchers.IO) { getAssets(TEST_DOCUMENT) }
+            val source = DEMO_CUSTOM_CARDS_MARKDOWN + rawAssets
             if (isStreaming) {
                 chunks(source).bufferMarkdownChunks().collect { delta ->
                     state.append(delta)
@@ -174,6 +179,7 @@ class MarkdownSyntaxDemoPage : ComposeContainer() {
                 dimens = dimens,
                 extendedSpans = extendedSpans,
                 uriHandler = uriHandler,
+                customBlockRenderers = customBlockRenderers,
             )
         }
     }
@@ -290,6 +296,7 @@ class MarkdownSyntaxDemoPage : ComposeContainer() {
         dimens: MarkdownDimens,
         extendedSpans: MarkdownExtendedSpans,
         uriHandler: UriHandler,
+        customBlockRenderers: Map<String, com.tencent.kuiklybase.markdown.model.MarkdownCustomBlockRenderer>,
     ) {
         val viewportHeight = listState.layoutInfo.viewportSize.height.takeIf { it > 0 } ?: 1_800
         val growthStep = maxOf(1, (viewportHeight * 0.75f).toInt())
@@ -302,6 +309,7 @@ class MarkdownSyntaxDemoPage : ComposeContainer() {
             dimens = dimens,
             extendedSpans = extendedSpans,
             uriHandler = uriHandler,
+            customBlockRenderers = customBlockRenderers,
         ) {
             KuiklyLazyColumn(
                 state = listState,
@@ -342,6 +350,7 @@ class MarkdownSyntaxDemoPage : ComposeContainer() {
         dimens: MarkdownDimens,
         extendedSpans: MarkdownExtendedSpans,
         uriHandler: UriHandler,
+        customBlockRenderers: Map<String, com.tencent.kuiklybase.markdown.model.MarkdownCustomBlockRenderer>,
         content: @Composable () -> Unit,
     ) {
         androidx.compose.runtime.CompositionLocalProvider(
@@ -352,6 +361,7 @@ class MarkdownSyntaxDemoPage : ComposeContainer() {
             LocalMarkdownDimens provides dimens,
             LocalMarkdownComponents provides components,
             LocalMarkdownExtendedSpans provides extendedSpans,
+            LocalMarkdownCustomBlockRenderers provides customBlockRenderers,
             content = content,
         )
     }

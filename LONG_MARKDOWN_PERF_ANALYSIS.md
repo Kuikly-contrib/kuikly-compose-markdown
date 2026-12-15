@@ -128,3 +128,20 @@ ORDER BY s.ts;
 真机 `VSHEWW5LWWPVF6UG` 已唤醒并通过 `继续安装` 进入 OPPO「未验证应用提醒」，勾选风险确认后跳到 `PictureVerifyActivity` 图形滑块安全验证；该步骤需要人工拖动滑块完成，当前 `com.kuikly.kuiklymarkdown` 仍未安装。优化后真机性能窗口仍待完成图形验证后补测。
 
 最终无诊断日志版本再次构建并用模拟器复测：`/tmp/markdown-opt-20261117/final-clean-emulator-gfxinfo.txt` 显示 411 帧，Janky 34（8.27%，legacy 3 / 0.73%），P50 17ms、P90 19ms、P95 20ms、P99 20ms，Slow UI thread 0；`recomposition final screen=1 stableRegion=25 activeTail=27 stableBlocks=240 tailBlocks=27 stableBatches=0`。最终 release APK SHA-256 为 `aea830e498f550bb6ea1ba63e0cd3cd6466b3c554c4e454a85ed243cd5899e0f`。排查用 `StreamingMarkdownDiagnostics` 日志已移除。
+
+## 2026-12-15 稳定区分段隔离与真机复测
+
+### 优化内容
+1. **稳定区分段尾部合段**：`MarkdownRenderSegments.kt` 新增 `appendRenderBlocks`，在 `MarkdownRenderSegmentBudget(maxCharacters = 6_000, maxBlocks = 8)` 与非隔离块约束下将新稳定块并入尾部未满普通分段，避免每次 `append()` 生成零散分段；已满前序分段保持引用不变。
+2. **按索引隔离的状态订阅**：`StreamingMarkdownState` 新增 `stableSegmentCount: StateFlow<Int>` 与 `stableSegmentFlow(index: Int): StateFlow<MarkdownRenderSegment?>`（`reset()` 时同步清零）；`StableMarkdownHost` 仅订阅 `stableSegmentCount`，由 `StableSegmentSlot` 各自订阅对应分段，使前序已满分段不再因尾部新增块而重组。
+3. **活动尾部去外层 `key` 与精确计数**：`ActiveTailBlocks` 移除外层冗余 `key(tailLinkGeneration)`（子块内部已通过 `blockLinkGeneration(block.id)` 独立订阅）；`StableRenderSegmentContent` 将 `counters.recordStableBlock()` 移入 `key(block.id, linkGeneration)` 内部，只统计实际参与组合的块。
+
+### 真机环境排查（Perfetto）
+- 重启前在 `VSHEWW5LWWPVF6UG` 复测 `gfxinfo` 时出现异常高帧耗时（流式 + 10 次慢拖 P50 24ms / P99 200ms / Janky 50.19%，流式完成后纯滚动 P50 17ms / P95 46ms / Janky 32.92%）。
+- 通过 Perfetto trace（`/tmp/markdown-opt-final/markdown_perf.pftrace`，42 MB，10 秒窗口）与 `top -n 1 -b` 定位为测试机系统进程异常高 CPU 占用：`com.android.systemui`（33,709.9 ms / 364% CPU）、`com.android.launcher`（32,311.2 ms / 302% CPU）、`system_server`（7,479.1 ms / 104% CPU），合计占用约 6.7 核；而 `com.kuikly.kuiklymarkdown` 全进程 10 秒累计 CPU 仅 808.4 ms（主线程 581.9 ms、单次最长 0.9 ms，`HRContextQueueH` 147.6 ms、单次最长 0.3 ms），主线程因系统抢占产生 152.6 ms `Runnable` 调度等待。
+
+### 重启后真机 Release 复测（VSHEWW5LWWPVF6UG）
+- 测试机重启恢复空闲（`top` 显示 `744%/800%` 空闲）后，使用 `app-syntax-demo-2.30-release.apk`（含新增两张自定义嵌入卡片段落）按相同「重新流式播放 + 10 次慢拖」口径复测：
+- `gfxinfo`（`/tmp/markdown-opt-final/gfxinfo-reboot.txt`）：**944 帧**，**Janky 9（0.95%）**，legacy 82（8.69%），**P50 10ms、P90 13ms、P95 14ms、P99 19ms**，**Missed Vsync 1**，**Slow UI thread 7**，GPU P50 4ms / P95 5ms / P99 6ms。
+- 组件内部重组计数（`/tmp/markdown-opt-final/after-reboot.png`）：`append=28`、`screen=1`、`stable=19`、`tail=20`、`sBlk=304`、`tBlk=20`。
+- 对比优化前真机基线（547 帧、Janky 1.83%、P99 25ms、Missed Vsync 4、Slow UI thread 8、`screen=26 stableBlocks=384`），在文档新增自定义卡片段落的前提下，Janky 率降约 48%、P99 尾帧降低 6ms、`screen` 稳定为 1、`stable`（19）显著低于 `append`（28）。

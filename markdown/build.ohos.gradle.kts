@@ -15,7 +15,7 @@ plugins {
 }
 
 group = "com.tencent.kuiklybase"
-version = "0.4.4-ohos"
+version = "0.4.5-ohos"
 
 publishing {
     repositories {
@@ -62,8 +62,8 @@ kotlin {
             compileOnly(libs.kuikly.compose)
             compileOnly(libs.kuikly.core.annotation)
 
-            // The standard parser has no ohos_arm64 klib. OHOS uses the KBA-compatible fork.
-            val markdownDep = "com.tencent.kuiklybase:markdown-parser:0.7.4-ohos"
+            // OHOS uses the KBA-compatible 0.7.18-ohos klib with append-only streaming AST APIs.
+            val markdownDep = "com.tencent.kuiklybase:markdown-parser:0.7.18-ohos"
             api(markdownDep) {
                 exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
             }

@@ -176,16 +176,38 @@ private fun StableMarkdownHost(
     components: MarkdownComponents,
     diagnosticsEnabled: Boolean,
 ) {
-    val stableRenderSegments by streamingMarkdownState.stableRenderSegments.collectAsState()
-    StableMarkdownBlocks(
-        segments = stableRenderSegments,
-        blockCount = stableRenderSegments.sumOf { it.blocks.size },
+    val segmentCount by streamingMarkdownState.stableSegmentCount.collectAsState()
+    val counters = streamingMarkdownState.recompositionCounters
+    if (diagnosticsEnabled) SideEffect { counters.recordStableRegion() }
+    Column {
+        repeat(segmentCount) { index ->
+            key(index) {
+                StableSegmentSlot(
+                    streamingMarkdownState = streamingMarkdownState,
+                    index = index,
+                    components = components,
+                    diagnosticsEnabled = diagnosticsEnabled,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StableSegmentSlot(
+    streamingMarkdownState: StreamingMarkdownState,
+    index: Int,
+    components: MarkdownComponents,
+    diagnosticsEnabled: Boolean,
+) {
+    val segment by streamingMarkdownState.stableSegmentFlow(index).collectAsState()
+    val currentSegment = segment ?: return
+    StableRenderSegmentContent(
+        segment = currentSegment,
         components = components,
-        blockLinkGeneration = streamingMarkdownState::blockLinkGeneration,
-        renderCache = streamingMarkdownState.renderCache,
         counters = streamingMarkdownState.recompositionCounters,
+        blockLinkGeneration = streamingMarkdownState::blockLinkGeneration,
         countBlocks = diagnosticsEnabled,
-        diagnosticsEnabled = diagnosticsEnabled,
     )
 }
 
@@ -196,20 +218,17 @@ private fun ActiveTailBlocks(
     diagnosticsEnabled: Boolean,
 ) {
     val blocks by streamingMarkdownState.unstableBlocks.collectAsState()
-    val tailLinkGeneration by streamingMarkdownState.tailLinkGeneration.collectAsState()
     val counters = streamingMarkdownState.recompositionCounters
-    key(tailLinkGeneration) {
-        if (diagnosticsEnabled) SideEffect { counters.recordActiveTail() }
-        Column {
-            blocks.forEach { block ->
-                key(block.id) {
-                    val linkGeneration by streamingMarkdownState.blockLinkGeneration(block.id).collectAsState()
-                    CompositionLocalProvider(
-                        LocalMarkdownBlockLinkGeneration provides linkGeneration,
-                    ) {
-                        if (diagnosticsEnabled) SideEffect { counters.recordActiveTailBlock() }
-                        RenderMarkdownBlock(block, components)
-                    }
+    if (diagnosticsEnabled) SideEffect { counters.recordActiveTail() }
+    Column {
+        blocks.forEach { block ->
+            key(block.id) {
+                val linkGeneration by streamingMarkdownState.blockLinkGeneration(block.id).collectAsState()
+                CompositionLocalProvider(
+                    LocalMarkdownBlockLinkGeneration provides linkGeneration,
+                ) {
+                    if (diagnosticsEnabled) SideEffect { counters.recordActiveTailBlock() }
+                    RenderMarkdownBlock(block, components)
                 }
             }
         }
@@ -364,22 +383,24 @@ private fun StableRenderSegmentContent(
     blockLinkGeneration: (Long) -> kotlinx.coroutines.flow.StateFlow<Int>,
     countBlocks: Boolean,
 ) {
-    if (countBlocks) {
-        SideEffect { repeat(segment.blocks.size) { counters.recordStableBlock() } }
-    }
-    RenderMarkdownSegment(segment, components, blockLinkGeneration)
+    RenderMarkdownSegment(segment, components, counters, blockLinkGeneration, countBlocks)
 }
 
 @Composable
 private fun RenderMarkdownSegment(
     segment: MarkdownRenderSegment,
     components: MarkdownComponents,
+    counters: RecompositionCounters,
     blockLinkGeneration: (Long) -> kotlinx.coroutines.flow.StateFlow<Int>,
+    countBlocks: Boolean,
 ) {
     Column {
         segment.blocks.forEach { block ->
             val linkGeneration by blockLinkGeneration(block.id).collectAsState()
             key(block.id, linkGeneration) {
+                if (countBlocks) {
+                    SideEffect { counters.recordStableBlock() }
+                }
                 CompositionLocalProvider(
                     LocalMarkdownBlockLinkGeneration provides linkGeneration,
                 ) {

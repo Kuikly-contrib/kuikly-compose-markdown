@@ -65,7 +65,7 @@ repositories {
 ```kotlin
 // build.gradle.kts
 dependencies {
-    implementation("com.tencent.kuiklybase:markdown:0.4.4")
+    implementation("com.tencent.kuiklybase:markdown:0.4.5")
 }
 ```
 
@@ -74,11 +74,11 @@ HarmonyOS (OHOS)：
 ```kotlin
 // build.gradle.kts
 dependencies {
-    implementation("com.tencent.kuiklybase:markdown:0.4.4-ohos")
+    implementation("com.tencent.kuiklybase:markdown:0.4.5-ohos")
 }
 ```
 
-`0.4.4` 与 `0.4.4-ohos` 均已发布到公共仓库，按上述仓库地址即可解析，不需要 `mavenLocal()`。请显式指定目标平台对应的版本；Android-only consumer 若直接使用 Gradle JVM 依赖，应解析 `com.tencent.kuiklybase:markdown-android:0.4.4`。
+`0.4.5` 与 `0.4.5-ohos` 均已发布到公共仓库，按上述仓库地址即可解析，不需要 `mavenLocal()`。请显式指定目标平台对应的版本；Android-only consumer 若直接使用 Gradle JVM 依赖，应解析 `com.tencent.kuiklybase:markdown-android:0.4.5`。
 
 ## 使用示例
 
@@ -221,7 +221,7 @@ StreamingMarkdownContent(state, diagnosticsEnabled = true)
 
 ## 发布状态
 
-当前版本为 `0.4.4` / `0.4.4-ohos`，已发布至公共 Maven 仓库；标准 KMP 产物覆盖 Android、iOS、macOS 与 JS，OHOS KBA 使用独立坐标。本阶段按 Android / Kuikly 2.30 完成生产级验证，包含流式渲染分片、文本高亮、发布闸门和 cache window 适配。远端发布与接入验证见 `PRODUCTION_RELEASE_CHECKLIST.md`，Android 验收边界见 `PRODUCTION_LONG_MARKDOWN_PLAN.md`。
+当前版本为 `0.4.5` / `0.4.5-ohos`，已发布至公共 Maven 仓库；标准 KMP 产物覆盖 Android、iOS、macOS 与 JS，OHOS KBA 使用独立坐标。本阶段按 Android / Kuikly 2.30 完成生产级验证，包含流式渲染分片、文本高亮、发布闸门和 cache window 适配。远端发布与接入验证见 `PRODUCTION_RELEASE_CHECKLIST.md`，Android 验收边界见 `PRODUCTION_LONG_MARKDOWN_PLAN.md`。
 
 ## API 参考
 

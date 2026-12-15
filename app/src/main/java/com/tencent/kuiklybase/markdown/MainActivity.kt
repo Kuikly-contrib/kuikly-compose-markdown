@@ -14,7 +14,7 @@ class MainActivity : AndroidComposePageActivity() {
         compose.onCreate(
             this.application,
             findViewById(android.R.id.content),
-            "ai_chat",
+            "markdown_syntax",
             onFirstFrame = {
                 Log.d("ComposePage", "onFirstFrame")
             },

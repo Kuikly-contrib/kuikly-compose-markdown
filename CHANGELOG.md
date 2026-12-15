@@ -1,9 +1,18 @@
+### [0.4.5] 2026-12-15
+
+1. 新增通用自定义嵌入卡片扩展能力 `MarkdownCustomBlockRenderer` / `LocalMarkdownCustomBlockRenderers`，支持在 Markdown 正文流中以自定义围栏块（如 ```` ```card:weather ````）内嵌原生 Kuikly Compose 组件，并支持流式未闭合态识别与交互状态保留。
+2. 稳定区与活动尾部重组边界优化：`MarkdownRenderSegments.kt` 新增 `appendRenderBlocks` 在预算内尾部合段；`StreamingMarkdownState` 暴露按索引隔离的 `stableSegmentCount` / `stableSegmentFlow(index)`；`StableMarkdownHost` 与 `StableSegmentSlot` 分段订阅，前序已满分段不再因尾部新增块重组；`ActiveTailBlocks` 移除外层冗余 `key(tailLinkGeneration)`；`recordStableBlock()` 移入 `key(block.id, linkGeneration)` 内部。
+3. 真机 `VSHEWW5LWWPVF6UG` release 复测（含自定义卡片全语法「重新流式播放 + 10 次慢拖」）：944 帧、Janky 9（0.95%）、P50 10ms、P95 14ms、P99 19ms、Missed Vsync 1、Slow UI thread 7、`append=28 screen=1 stable=19 tail=20 sBlk=304 tBlk=20`。
+4. 包含原 Unreleased 中的全语法高度槽位、不切换 streaming 的重播逻辑与 GitHub 风格 Emoji 短代码扩展。
+
+### [0.4.5-ohos] 2026-12-15
+
+1. 对应标准版 `0.4.5` 的全部渲染能力、自定义嵌入卡片扩展与稳定区分段重组优化。
+2. 鸿蒙底层切换为使用 Kotlin `2.0.21-KBA-010` 重新编译发布的 `org.jetbrains:markdown:0.7.18-ohos` klib，`ParserCompatInit.kt` 启用标准 0.7.18 增量解析能力，替代原 `0.7.4-ohos` 全量解析兼容层。
+
 ### [Unreleased]
 
-1. 全语法 Demo 增加实时回答高度观测和高度槽位：用 `onSizeChanged` 获取当前高度，按视口比例触发 Kuikly `LazyList` 的 item-count 扩容分支，解决流式增长期间滚到「九、表格」附近被旧原生 contentSize 回弹的问题；Markdown 回答仍是一个非 Lazy 气泡 item。
-2. 「重新流式播放」只递增回放版本，不再切换 `streaming` 模式，避免重建 LaunchedEffect 与滚动结构；Demo 输出间隔从 50ms 调为 80ms。Release 真机重新播放慢拖窗口 874 帧、Janky 0.57%、P99 17ms；Debug + Perfetto 的 300ms P99 经 trace 归因于 JIT/GC/输入事件与采集开销，详见 `LONG_MARKDOWN_PERF_ANALYSIS.md`。
-3. 新增可选 GitHub 风格 Emoji 短代码文本扩展：按 AST token 边界替换普通正文里已闭合的 `:alias:`，覆盖全语法 Demo 的 44 个别名及 `+1` / `:bulb:` 等常用变体；代码片段、链接 URL、未知/未闭合/反斜杠转义短代码保持原样。可通过 `Markdown(emojiShortcodes = ...)`、`StreamingMarkdownContent(emojiShortcodes = ...)` 或 `LocalMarkdownEmojiShortcodes` 关闭/自定义，不影响 Markdown AST 与流式增量解析结构。
-4. 流式重组优化：诊断标签独立组合，稳定 Demo 的 CompositionLocal 身份，高度 slot 仅在跨阈值时写回；新增按 block 的 `StateFlow<Int>` 引用链接 generation 与 `LocalMarkdownBlockLinkGeneration`，晚到 link definition 只失效含对应 label 的 block，不再全局 `renderCache.clear()`；generation 纳入富文本缓存 key；修复 `finish()` final parse 新增稳定块未补齐 render segments 的 parity 问题；删除不必要的 `movableContentOf`；滚动恢复增加 120ms 手势冷却。新增局部失效、按 block Flow、晚到链接、final parity、缓存 generation 与 counter reset 单测。优化前真机固定慢拖基线：547 帧、Janky 1.83%、P95 14ms、P99 25ms、Slow UI 8，`screen=26 stableRegion=16 activeTail=17 stableBlocks=384 tailBlocks=18`。最终生产门禁 `tests=64 lint_errors=0`，JS 回归与 OHOS KBA 编译通过；最终无诊断日志模拟器窗口 411 帧、legacy Janky 0.73%、P95 20ms、P99 20ms、Slow UI 0，`screen=1 stableRegion=25 activeTail=27 stableBlocks=240 tailBlocks=27`。最终 APK SHA-256 `aea830e498f550bb6ea1ba63e0cd3cd6466b3c554c4e454a85ed243cd5899e0f`。真机后测被 OPPO 未验证应用提醒的图形滑块安全验证阻塞，需人工完成验证后补测。
+（暂无）
 
 ### [0.4.4] 2026-11-16
 
