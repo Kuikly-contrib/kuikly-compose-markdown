@@ -12,10 +12,10 @@ import com.tencent.kuikly.compose.foundation.clickable
 import com.tencent.kuikly.compose.foundation.text.InlineTextContent
 import com.tencent.kuikly.compose.ui.Modifier
 import com.tencent.kuikly.compose.ui.graphics.Color
-import com.tencent.kuikly.compose.ui.layout.onPlaced
 import com.tencent.kuikly.compose.ui.layout.onSizeChanged
 import com.tencent.kuikly.compose.ui.platform.LocalDensity
 import com.tencent.kuikly.compose.ui.text.AnnotatedString
+import com.tencent.kuikly.compose.ui.text.LinkAnnotation
 import com.tencent.kuikly.compose.ui.text.Placeholder
 import com.tencent.kuikly.compose.ui.text.TextLayoutResult
 import com.tencent.kuikly.compose.ui.text.TextStyle
@@ -124,21 +124,41 @@ fun MarkdownText(
     onTextLayout: ((TextLayoutResult, Color?) -> Unit)?,
     annotatorSettings: AnnotatorSettings = annotatorSettings(),
 ) {
+    MarkdownTextInternal(
+        content = content,
+        modifier = modifier,
+        maxLines = maxLines,
+        overflow = overflow,
+        style = style,
+        onTextLayout = onTextLayout,
+        annotatorSettings = annotatorSettings,
+        limitImageHeight = true,
+    )
+}
+
+@Composable
+internal fun MarkdownTextInternal(
+    content: AnnotatedString,
+    modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+    style: TextStyle = LocalMarkdownTypography.current.text,
+    onTextLayout: ((TextLayoutResult, Color?) -> Unit)?,
+    annotatorSettings: AnnotatorSettings = annotatorSettings(),
+    limitImageHeight: Boolean = true,
+) {
     val baseColor = LocalMarkdownColors.current.text
     val animations = LocalMarkdownAnimations.current
     val transformer = LocalImageTransformer.current
     val extendedInlineContent = annotatorSettings.annotator.inlineContent?.invoke()
 
-    // Only text carrying inline image/ref markers needs the image state,
-    // placeholder derivation and onPlaced/onTextLayout state writes.
-    val hasInlineMarkers = content.getStringAnnotations(
-        0,
-        content.text.length,
-    ).any { annotation ->
-        annotation.item == MARKDOWN_TAG_IMAGE_URL ||
+    val hasInlineImages = remember(content) { content.hasInlineImages() }
+    val hasRefMarkers = remember(content) {
+        content.getStringAnnotations(0, content.text.length).any { annotation ->
             annotation.item == com.tencent.kuiklybase.markdown.utils.MARKDOWN_TAG_REF_URL
+        }
     }
-    if (!hasInlineMarkers && onTextLayout == null && extendedInlineContent.isNullOrEmpty()) {
+    if (!hasInlineImages && !hasRefMarkers && onTextLayout == null && extendedInlineContent.isNullOrEmpty()) {
         MarkdownBasicText(
             text = content,
             maxLines = maxLines,
@@ -149,6 +169,13 @@ fun MarkdownText(
             onTextLayout = {},
         )
         return
+    }
+
+    val keyed = remember(content, hasInlineImages) {
+        if (hasInlineImages) content.keyImagesByLink() else content
+    }
+    val shown = remember(keyed, hasInlineImages) {
+        if (hasInlineImages) keyed.withOneCharacterPlaceholders() else keyed
     }
 
     val layoutResult: MutableState<TextLayoutResult?> = remember { mutableStateOf(null) }
@@ -163,25 +190,42 @@ fun MarkdownText(
         }
     }
 
-    val inlineContent = mutableMapOf(
-        MARKDOWN_TAG_IMAGE_URL to createImageInlineTextContent(placeholderState, transformer)
-    )
+    val inlineContent = mutableMapOf<String, InlineTextContent>()
+    if (hasInlineImages) {
+        val imageAnnotations = keyed.getStringAnnotations(0, keyed.length)
+            .filter { isImageInlineId(it.item) }
+            .groupBy { it.item }
+        imageAnnotations.forEach { (id, occurrences) ->
+            val url = imageUrlOfId(id)
+            val link = keyed.linkAt(occurrences.first().start, occurrences.first().end)
+            inlineContent[id] = createImageInlineTextContent(
+                placeholderState = placeholderState,
+                transformer = transformer,
+                imageUrl = url,
+                enclosingLink = link,
+            )
+        }
+    }
     if (extendedInlineContent != null) {
         inlineContent.putAll(extendedInlineContent)
     }
 
+    val measuredModifier = if (hasInlineImages) {
+        modifier.imageContainerSize(limitHeight = limitImageHeight) { size ->
+            imageState.updateContainerSize(size)
+        }
+    } else {
+        modifier
+    }
+
     MarkdownBasicText(
-        text = content,
+        text = shown,
         maxLines = maxLines,
         overflow = overflow,
-        modifier = modifier
-            .onPlaced { it ->
-                imageState.updateContainerSize(Size(it.size.width.toFloat(), it.size.height.toFloat()))
-            }
-            .let {
-                @Suppress("DEPRECATION")
-                if (placeholderState.animate) animations.animateTextSize(it) else it
-            },
+        modifier = measuredModifier.let {
+            @Suppress("DEPRECATION")
+            if (hasInlineImages && placeholderState.animate) animations.animateTextSize(it) else it
+        },
         style = style,
         inlineContent = inlineContent,
         onTextLayout = {
@@ -195,6 +239,8 @@ fun MarkdownText(
 internal fun createImageInlineTextContent(
     placeholderState: PlaceholderConfig,
     transformer: ImageTransformer,
+    imageUrl: String? = null,
+    enclosingLink: LinkAnnotation? = null,
 ): InlineTextContent {
     val density = LocalDensity.current
     val (width, height) = with(density) {
@@ -205,24 +251,31 @@ internal fun createImageInlineTextContent(
     val imageHandler = LocalImageLinkHandler.current
     return InlineTextContent(
         Placeholder(width = width.value.sp, height = mutableHeight.value.sp)
-    ) { link ->
-        transformer.transform(link, placeholderState.size)?.let { imageData ->
+    ) { fallbackLink ->
+        val resolvedUrl = imageUrl ?: fallbackLink
+        transformer.transform(resolvedUrl, placeholderState.size)?.let { imageData ->
             imageHandler.store(imageData)
 
-            Image(
-                modifier = Modifier
-                    .clickable { imageHandler.preview(imageData) }
-                    .then(imageData.modifier)
-                    .onSizeChanged {
-                        mutableHeight = with(density) { it.height.toDp() }
-                    },
-                painter = imageData.painter,
-                contentDescription = imageData.contentDescription,
-                alignment = imageData.alignment,
-                contentScale = imageData.contentScale,
-                alpha = imageData.alpha,
-                colorFilter = imageData.colorFilter
-            )
+            LinkedInlineImage(link = enclosingLink) {
+                val clickModifier = if (enclosingLink == null) {
+                    Modifier.clickable { imageHandler.preview(imageData) }
+                } else {
+                    Modifier
+                }
+                Image(
+                    modifier = clickModifier
+                        .then(imageData.modifier)
+                        .onSizeChanged {
+                            mutableHeight = with(density) { it.height.toDp() }
+                        },
+                    painter = imageData.painter,
+                    contentDescription = imageData.contentDescription,
+                    alignment = imageData.alignment,
+                    contentScale = imageData.contentScale,
+                    alpha = imageData.alpha,
+                    colorFilter = imageData.colorFilter
+                )
+            }
         }
     }
 }

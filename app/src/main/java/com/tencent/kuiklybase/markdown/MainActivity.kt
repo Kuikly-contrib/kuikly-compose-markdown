@@ -14,7 +14,7 @@ class MainActivity : AndroidComposePageActivity() {
         compose.onCreate(
             this.application,
             findViewById(android.R.id.content),
-            "markdown_syntax",
+            "markdown_coverage",
             onFirstFrame = {
                 Log.d("ComposePage", "onFirstFrame")
             },

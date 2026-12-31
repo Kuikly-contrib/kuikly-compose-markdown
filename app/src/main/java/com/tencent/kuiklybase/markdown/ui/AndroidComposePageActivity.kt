@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.FragmentActivity
 
 abstract class AndroidComposePageActivity : FragmentActivity() {
@@ -26,6 +27,17 @@ abstract class AndroidComposePageActivity : FragmentActivity() {
         window.statusBarColor = Color.TRANSPARENT
 
         onCreateComposePage()
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (!compose.onDispatchBackEvent()) {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
+                }
+            },
+        )
     }
 
     abstract fun onCreateComposePage()

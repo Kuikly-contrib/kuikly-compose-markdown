@@ -44,6 +44,7 @@ fun LazyMarkdownSuccess(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     precomposeAll: Boolean = false,
     singleItem: Boolean = false,
+    state: LazyListState? = null,
 ) {
     StreamingMarkdownBlocks(
         streamingMarkdownState = streamingMarkdownState,
@@ -52,6 +53,7 @@ fun LazyMarkdownSuccess(
         contentPadding = contentPadding,
         precomposeAll = precomposeAll,
         singleItem = singleItem,
+        state = state,
     )
 }
 
@@ -243,6 +245,7 @@ private fun StreamingMarkdownBlocks(
     contentPadding: PaddingValues,
     precomposeAll: Boolean,
     singleItem: Boolean,
+    state: LazyListState? = null,
 ) {
     val stableBlocks by streamingMarkdownState.stableBlocks.collectAsState()
     val stableRenderSegments by streamingMarkdownState.stableRenderSegments.collectAsState()
@@ -255,7 +258,11 @@ private fun StreamingMarkdownBlocks(
         LocalMarkdownComponents provides components,
     ) {
         if (singleItem) {
-            LazyColumn(modifier = modifier, contentPadding = contentPadding) {
+            LazyColumn(
+                modifier = modifier,
+                state = state ?: rememberLazyListState(),
+                contentPadding = contentPadding,
+            ) {
                 item(key = "markdown-document", contentType = "markdown-document") {
                     Column {
                         IncrementalMarkdownDocument(
@@ -276,6 +283,7 @@ private fun StreamingMarkdownBlocks(
 
         LazyColumn(
             modifier = modifier,
+            state = state ?: rememberLazyListState(),
             contentPadding = contentPadding,
             beyondBoundsItemCount = if (precomposeAll) stableBlocks.size + unstableBlocks.size else 3,
         ) {

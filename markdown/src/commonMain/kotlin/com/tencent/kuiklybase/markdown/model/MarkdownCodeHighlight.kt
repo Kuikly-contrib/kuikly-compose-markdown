@@ -6,6 +6,8 @@ import com.tencent.kuikly.compose.ui.text.AnnotatedString
 import com.tencent.kuikly.compose.ui.text.SpanStyle
 import com.tencent.kuikly.compose.ui.text.buildAnnotatedString
 import com.tencent.kuikly.compose.ui.text.font.FontWeight
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 
 /** A colored or emphasized range inside a fenced/indented code block. */
 @Immutable
@@ -216,4 +218,62 @@ internal fun List<MarkdownCodeHighlight>.sliceForChunk(
     val start = maxOf(highlight.start, chunkStart)
     val end = minOf(highlight.end, chunkEnd)
     if (start >= end) null else highlight.copy(start = start - chunkStart, end = end - chunkStart)
+}
+
+private data class CodeHighlightCacheKey(
+    val code: String,
+    val language: String?,
+    val highlighter: MarkdownCodeHighlighter,
+)
+
+/**
+ * Bounded LRU cache of tokenized code highlights so code blocks scrolling out and back into a
+ * lazy list do not re-tokenize from scratch.
+ */
+internal object MarkdownCodeHighlightCache {
+    private const val MAX_CHARS = 64 * 1024
+
+    private val lock = SynchronizedObject()
+    private val entries = LinkedHashMap<CodeHighlightCacheKey, List<MarkdownCodeHighlight>>()
+    private var totalChars = 0
+
+    fun getOrHighlight(
+        code: String,
+        language: String?,
+        highlighter: MarkdownCodeHighlighter,
+    ): List<MarkdownCodeHighlight> {
+        if (code.isEmpty()) return emptyList()
+        if (code.length > MAX_CHARS) return highlighter.highlight(code, language)
+        val key = CodeHighlightCacheKey(code, language, highlighter)
+        synchronized(lock) {
+            val cached = entries.remove(key)
+            if (cached != null) {
+                entries[key] = cached
+                return cached
+            }
+        }
+        val computed = highlighter.highlight(code, language)
+        synchronized(lock) {
+            val existing = entries.remove(key)
+            if (existing != null) {
+                totalChars -= key.code.length
+            }
+            entries[key] = computed
+            totalChars += key.code.length
+            val iterator = entries.entries.iterator()
+            while (totalChars > MAX_CHARS && iterator.hasNext()) {
+                val eldest = iterator.next()
+                totalChars -= eldest.key.code.length
+                iterator.remove()
+            }
+        }
+        return computed
+    }
+
+    internal fun clear() {
+        synchronized(lock) {
+            entries.clear()
+            totalChars = 0
+        }
+    }
 }

@@ -49,7 +49,7 @@ class EmojiShortcodeRenderingTest {
     fun `code spans and link URLs preserve literal shortcodes`() {
         val source = "code `:smile:` link [text](https://a.test/:smile:) :rocket:"
         val rendered = renderInline(source)
-        assertEquals("code  :smile:  link text 🚀", rendered.text)
+        assertEquals("code \u00A0:smile:\u00A0 link text 🚀", rendered.text)
     }
 
     @Test

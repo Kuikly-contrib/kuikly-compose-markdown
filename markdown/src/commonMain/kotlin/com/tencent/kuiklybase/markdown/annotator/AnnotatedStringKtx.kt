@@ -26,9 +26,11 @@ import com.tencent.kuiklybase.markdown.utils.mapAutoLinkToType
 import com.tencent.kuiklybase.markdown.utils.resolveImageLink
 import com.tencent.kuikly.compose.ui.text.TextLinkStyles
 import com.tencent.kuikly.compose.ui.text.withLink
+import org.intellij.markdown.IElementType
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.ASTNode
+import org.intellij.markdown.ast.CompositeASTNode
 import org.intellij.markdown.ast.findChildOfType
 import org.intellij.markdown.ast.getTextInNode
 import com.tencent.kuiklybase.markdown.utils.normalizeMarkdownDestination
@@ -164,6 +166,19 @@ internal fun cachedMarkdownAnnotatedString(
     }
 }
 
+/** A reference inside an inline link label. Links cannot nest, so it is rendered as written. */
+private val LITERAL_REFERENCE = IElementType("LITERAL_REFERENCE")
+
+/**
+ * Marks all references in a link label as literal so inner `[text]` pairs are preserved verbatim.
+ */
+private fun List<ASTNode>.toLiteralReferences(): List<ASTNode> = map { node ->
+    if (node !is CompositeASTNode) return@map node
+    val isReference = node.type == MarkdownElementTypes.SHORT_REFERENCE_LINK ||
+        node.type == MarkdownElementTypes.FULL_REFERENCE_LINK
+    CompositeASTNode(if (isReference) LITERAL_REFERENCE else node.type, node.children.toLiteralReferences())
+}
+
 /**
  * Appends a Markdown link to the `AnnotatedString.Builder`.
  *
@@ -198,7 +213,7 @@ internal fun AnnotatedString.Builder.appendMarkdownLink(
         ) {
             buildMarkdownAnnotatedString(
                 content,
-                linkText.mapAutoLinkToType(),
+                linkText.toLiteralReferences().mapAutoLinkToType(),
                 annotatorSettings.withoutEmojiShortcodes(),
             )
         }
@@ -245,7 +260,7 @@ internal fun AnnotatedString.Builder.appendMarkdownReference(
         ) {
             buildMarkdownAnnotatedString(
                 content,
-                linkText.mapAutoLinkToType(),
+                linkText.toLiteralReferences().mapAutoLinkToType(),
                 annotatorSettings.withoutEmojiShortcodes(),
             )
         }
@@ -394,9 +409,10 @@ fun AnnotatedString.Builder.buildMarkdownAnnotatedString(
                     MarkdownElementTypes.CODE_SPAN -> {
                         val codeSettings = annotatorSettings.withoutEmojiShortcodes()
                         pushStyle(annotatorSettings.codeSpanStyle)
-                        append(' ')
+                        // A line must not break between the padding and the code, so no-break spaces are used.
+                        append('\u00A0')
                         buildMarkdownAnnotatedString(content, child.children.innerList(), codeSettings)
-                        append(' ')
+                        append('\u00A0')
                         pop()
                     }
 
@@ -412,6 +428,18 @@ fun AnnotatedString.Builder.buildMarkdownAnnotatedString(
                         content,
                         child,
                         annotatorSettings
+                    )
+
+                    LITERAL_REFERENCE -> buildMarkdownAnnotatedString(
+                        content = content,
+                        children = child.children.flatMap {
+                            if (it.type == MarkdownElementTypes.LINK_TEXT || it.type == MarkdownElementTypes.LINK_LABEL) {
+                                it.children
+                            } else {
+                                listOf(it)
+                            }
+                        },
+                        annotatorSettings = annotatorSettings,
                     )
 
                     // Token Types

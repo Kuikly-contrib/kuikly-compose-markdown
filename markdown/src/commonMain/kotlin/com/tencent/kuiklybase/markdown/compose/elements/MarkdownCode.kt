@@ -28,6 +28,7 @@ import com.tencent.kuiklybase.markdown.compose.LocalMarkdownDimens
 import com.tencent.kuiklybase.markdown.compose.LocalMarkdownPadding
 import com.tencent.kuiklybase.markdown.compose.LocalMarkdownTypography
 import com.tencent.kuiklybase.markdown.compose.elements.material.MarkdownBasicText
+import com.tencent.kuiklybase.markdown.model.MarkdownCodeHighlightCache
 import com.tencent.kuiklybase.markdown.model.MarkdownCustomBlock
 import com.tencent.kuiklybase.markdown.model.buildHighlightedCodeString
 import com.tencent.kuiklybase.markdown.model.resolveMarkdownCustomBlockRenderer
@@ -51,7 +52,9 @@ fun MarkdownCode(
     val codeBlockPadding = LocalMarkdownPadding.current.codeBlock
     val highlighter = LocalMarkdownCodeHighlighter.current
     val highlighted = if (highlighterEnabled) {
-        remember(code, language, highlighter, style) { highlighter.highlight(code, language) }
+        remember(code, language, highlighter, style) {
+            MarkdownCodeHighlightCache.getOrHighlight(code, language, highlighter)
+        }
     } else {
         emptyList()
     }

@@ -1,14 +1,15 @@
 package com.tencent.kuiklybase.markdown.compose.elements
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import com.tencent.kuikly.compose.foundation.background
 import com.tencent.kuikly.compose.foundation.layout.Box
+import com.tencent.kuikly.compose.foundation.layout.BoxWithConstraints
 import com.tencent.kuikly.compose.foundation.layout.Column
 import com.tencent.kuikly.compose.foundation.layout.Row
 import com.tencent.kuikly.compose.foundation.layout.fillMaxWidth
@@ -17,18 +18,16 @@ import com.tencent.kuikly.compose.foundation.layout.padding
 import com.tencent.kuikly.compose.foundation.layout.width
 import com.tencent.kuikly.compose.foundation.layout.wrapContentHeight
 import com.tencent.kuikly.compose.foundation.layout.wrapContentWidth
+import com.tencent.kuikly.compose.foundation.lazy.LazyRow
 import com.tencent.kuikly.compose.ui.Alignment
 import com.tencent.kuikly.compose.ui.Modifier
-import com.tencent.kuikly.compose.ui.layout.onSizeChanged
-import com.tencent.kuikly.compose.ui.platform.LocalDensity
+import com.tencent.kuikly.compose.ui.layout.Layout
 import com.tencent.kuikly.compose.ui.text.TextStyle
 import com.tencent.kuikly.compose.ui.text.font.FontWeight
 import com.tencent.kuikly.compose.ui.text.style.TextOverflow
 import com.tencent.kuikly.compose.ui.unit.Dp
 import com.tencent.kuikly.compose.ui.unit.IntSize
 import com.tencent.kuikly.compose.ui.unit.dp
-import com.tencent.kuikly.compose.ui.unit.isSpecified
-import com.tencent.kuikly.compose.ui.unit.isUnspecified
 import com.tencent.kuiklybase.markdown.annotator.AnnotatorSettings
 import com.tencent.kuiklybase.markdown.annotator.annotatorSettings
 import com.tencent.kuiklybase.markdown.annotator.cachedMarkdownAnnotatedString
@@ -36,12 +35,15 @@ import com.tencent.kuiklybase.markdown.compose.LocalMarkdownColors
 import com.tencent.kuiklybase.markdown.compose.LocalMarkdownComponents
 import com.tencent.kuiklybase.markdown.compose.LocalMarkdownDimens
 import com.tencent.kuiklybase.markdown.compose.handleElement
+import com.tencent.kuiklybase.markdown.model.MarkdownTableColumnWidth
 import org.intellij.markdown.MarkdownElementTypes.IMAGE
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.flavours.gfm.GFMElementTypes.HEADER
 import org.intellij.markdown.flavours.gfm.GFMElementTypes.ROW
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes.CELL
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes.TABLE_SEPARATOR
+
+private val LocalTableColumns = compositionLocalOf<TableColumns?> { null }
 
 @Composable
 fun MarkdownTable(
@@ -69,45 +71,70 @@ fun MarkdownTable(
             rowWidths = rowWidths
         )
     },
-    onSizeChanged: ((IntSize, MutableMap<Int, Dp>) -> Unit)? = null
+    onSizeChanged: ((IntSize, MutableMap<Int, Dp>) -> Unit)? = null,
+    columnWidth: ((column: Int) -> MarkdownTableColumnWidth)? = null,
 ) {
     val columnWidths = remember { mutableStateMapOf<Int, Dp>() }
     val rowWidths = remember { mutableStateOf(0.dp) }
-    val tableCellWidth = LocalMarkdownDimens.current.tableCellWidth
     val tableStoke = LocalMarkdownColors.current.tableStroke
     val tableSeparatorThickness = LocalMarkdownDimens.current.tableSeparatorThickness
+    val columnsCount = remember(node) {
+        node.children.firstOrNull { it.type == HEADER }?.children?.count { it.type == CELL } ?: 0
+    }
+    val specs = columnWidth?.let { selector -> List(columnsCount, selector) }
+    val columns = remember(specs) { specs?.let(::TableColumns) }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .wrapContentHeight()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().wrapContentHeight()) {
-            node.children.forEachIndexed { index, node ->
+    val rows: @Composable () -> Unit = {
+        CompositionLocalProvider(LocalTableColumns provides columns) {
+            node.children.forEachIndexed { index, child ->
                 // 表格少一条边框
-                if (index == 0 && node.type != TABLE_SEPARATOR) {
+                if (index == 0 && child.type != TABLE_SEPARATOR) {
                     MarkdownDivider(
                         modifier = Modifier.fillMaxWidth(),
                         color = tableStoke,
                         thickness = tableSeparatorThickness
                     )
                 }
-                when (node.type) {
+                when (child.type) {
                     HEADER -> headerBlock(
                         content,
-                        node,
+                        child,
                         style,
                         columnWidths,
                         rowWidths
                     )
 
-                    ROW -> rowBlock(content, node, style, columnWidths, rowWidths)
+                    ROW -> rowBlock(content, child, style, columnWidths, rowWidths)
                     TABLE_SEPARATOR -> MarkdownDivider(
                         modifier = Modifier.fillMaxWidth(),
                         color = tableStoke,
                         thickness = tableSeparatorThickness
                     )
                 }
+            }
+        }
+    }
+
+    if (columns != null) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().wrapContentHeight()) {
+            val available = constraints.maxWidth
+            LazyRow(modifier = Modifier.fillMaxWidth().wrapContentHeight()) {
+                item(key = "table-columns") {
+                    Layout(
+                        content = rows,
+                        measurePolicy = remember(columns, available) { TableMeasurePolicy(columns, available) },
+                    )
+                }
+            }
+        }
+    } else {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .wrapContentHeight()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().wrapContentHeight()) {
+                rows()
             }
         }
     }
@@ -201,6 +228,40 @@ private fun MarkdownTableRow(
     val tableCellPadding = LocalMarkdownDimens.current.tableCellPadding
     val tableSeparatorThickness = LocalMarkdownDimens.current.tableSeparatorThickness
     val tableStoke = LocalMarkdownColors.current.tableStroke
+    val columns = LocalTableColumns.current
+
+    if (columns != null) {
+        Layout(
+            content = {
+                node.children.filter { it.type == CELL }.forEach { cell ->
+                    Box(modifier = Modifier.padding(tableCellPadding)) {
+                        if (cell.children.any { it.type == IMAGE }) {
+                            handleElement(
+                                node = cell,
+                                components = markdownComponents,
+                                content = content,
+                                includeSpacer = false,
+                            )
+                        } else {
+                            MarkdownTableBasicText(
+                                content = content,
+                                cell = cell,
+                                style = style,
+                                maxLines = maxLines,
+                                overflow = overflow,
+                                annotatorSettings = annotatorSettings,
+                                modifier = Modifier.wrapContentWidth(unbounded = false),
+                            )
+                        }
+                    }
+                }
+            },
+            measurePolicy = remember(columns, verticalAlignment) {
+                TableRowMeasurePolicy(columns, verticalAlignment)
+            },
+        )
+        return
+    }
 
     node.children.forEachIndexed { index, cell ->
         if (cell.type == CELL) {
@@ -280,7 +341,7 @@ fun MarkdownTableBasicText(
         annotatorSettings = annotatorSettings,
     )
 
-    MarkdownText(
+    MarkdownTextInternal(
         content = str,
         modifier = modifier,
         style = style.merge(
@@ -288,6 +349,7 @@ fun MarkdownTableBasicText(
         ),
         maxLines = maxLines,
         overflow = overflow,
-        onTextLayout = null
+        onTextLayout = null,
+        limitImageHeight = false,
     )
 }
