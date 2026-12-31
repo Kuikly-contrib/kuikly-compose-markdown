@@ -68,12 +68,32 @@ fun ASTNode.resolveImageLink(
     val refNode = findChildOfTypeRecursive(MarkdownElementTypes.FULL_REFERENCE_LINK)
         ?: findChildOfTypeRecursive(MarkdownElementTypes.SHORT_REFERENCE_LINK)
         ?: return null
-    val label = refNode.findChildOfType(MarkdownElementTypes.LINK_LABEL)
+    val rawLabel = refNode.findChildOfType(MarkdownElementTypes.LINK_LABEL)
         ?.getUnescapedTextInNode(content)
-        ?.trim('[', ']')
-        ?.trim()
         ?: return null
-    return referenceLinkHandler?.find(label)?.takeIf { it.isNotEmpty() }
+    return referenceLinkHandler?.find(rawLabel)?.takeIf { it.isNotEmpty() }
+        ?: rawLabel.trim('[', ']').trim().takeIf { it.isNotEmpty() }
+            ?.let { referenceLinkHandler?.find(it)?.takeIf { url -> url.isNotEmpty() } }
+}
+
+/** Normalizes CRLF and bare CR line endings to LF for the Markdown parser. */
+internal fun normalizeLineEndings(text: String): String {
+    if ('\r' !in text) return text
+    val result = StringBuilder(text.length)
+    var index = 0
+    while (index < text.length) {
+        val char = text[index]
+        if (char == '\r') {
+            result.append('\n')
+            if (index + 1 < text.length && text[index + 1] == '\n') {
+                index++
+            }
+        } else {
+            result.append(char)
+        }
+        index++
+    }
+    return result.toString()
 }
 
 /**
@@ -147,7 +167,7 @@ internal fun lookupLinkDefinition(
     node: ASTNode,
     content: CharSequence,
     recursive: Boolean = true,
-    onlyDefinitions: Boolean = false,
+    onlyDefinitions: Boolean = true,
 ) {
     var linkOnly = false
     val linkLabel = if (node.type == MarkdownElementTypes.LINK_DEFINITION) {

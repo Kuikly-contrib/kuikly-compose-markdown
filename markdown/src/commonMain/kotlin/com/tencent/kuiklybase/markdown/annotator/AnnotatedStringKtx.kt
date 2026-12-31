@@ -33,6 +33,7 @@ import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.ast.CompositeASTNode
 import org.intellij.markdown.ast.findChildOfType
 import org.intellij.markdown.ast.getTextInNode
+import com.tencent.kuiklybase.markdown.utils.normalizeLineEndings
 import com.tencent.kuiklybase.markdown.utils.normalizeMarkdownDestination
 import org.intellij.markdown.flavours.MarkdownFlavourDescriptor
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
@@ -97,7 +98,7 @@ fun String.buildMarkdownAnnotatedString(
     annotatorSettings: AnnotatorSettings,
     flavour: MarkdownFlavourDescriptor = GFMFlavourDescriptor(),
 ): AnnotatedString {
-    val content = this
+    val content = normalizeLineEndings(this)
     val parsedTree = parseMarkdown(flavour, CancellationToken.NonCancellable, content)
     val textNode = parsedTree.children.firstOrNull { node ->
         node.type == MarkdownTokenTypes.TEXT || node.type == MarkdownElementTypes.PARAGRAPH
@@ -196,14 +197,12 @@ internal fun AnnotatedString.Builder.appendMarkdownLink(
         append(node.getUnescapedTextInNode(content))
         return
     }
-    val text = linkText.firstOrNull()?.getUnescapedTextInNode(content)
     val destination = node.findChildOfType(MarkdownElementTypes.LINK_DESTINATION)
         ?.let { normalizeMarkdownDestination(it.getUnescapedTextInNode(content)) }
     val linkLabel = node.findChildOfType(MarkdownElementTypes.LINK_LABEL)?.getUnescapedTextInNode(content)
     val annotation = destination ?: linkLabel
 
     if (annotation != null) {
-        if (text != null) annotatorSettings.referenceLinkHandler?.store(text, annotation)
         withLink(
             LinkAnnotation.Url(
                 annotation,
@@ -279,7 +278,6 @@ internal fun AnnotatedString.Builder.appendEmailAutoLink(
 ) {
     val email = node.getUnescapedTextInNode(content)
     val destination = "mailto:$email"
-    annotatorSettings.referenceLinkHandler?.store(email, destination)
     withLink(
         LinkAnnotation.Url(
             destination,
@@ -308,7 +306,6 @@ internal fun AnnotatedString.Builder.appendAutoLink(
     } ?: node
     val destination = targetNode.getUnescapedTextInNode(content)
 
-    annotatorSettings.referenceLinkHandler?.store(destination, destination)
     withLink(
         LinkAnnotation.Url(
             destination,
@@ -400,11 +397,11 @@ fun AnnotatedString.Builder.buildMarkdownAnnotatedString(
                         pop()
                     }
 
-                    GFMElementTypes.STRIKETHROUGH -> {
-                        pushStyle(SpanStyle(textDecoration = TextDecoration.LineThrough))
-                        buildMarkdownAnnotatedString(content, child, annotatorSettings)
-                        pop()
-                    }
+                    GFMElementTypes.STRIKETHROUGH -> appendStrikethrough(
+                        content = content,
+                        child = child,
+                        annotatorSettings = annotatorSettings,
+                    )
 
                     MarkdownElementTypes.CODE_SPAN -> {
                         val codeSettings = annotatorSettings.withoutEmojiShortcodes()
@@ -522,9 +519,7 @@ fun AnnotatedString.Builder.buildMarkdownAnnotatedString(
                         "EMAIL_AUTOLINK" -> if (parentType == MarkdownElementTypes.LINK_TEXT) {
                             append(child.getUnescapedTextInNode(content))
                         } else appendEmailAutoLink(content, child, annotatorSettings)
-                        "~" -> if (parentType != GFMElementTypes.STRIKETHROUGH) {
-                            append(child.getTextInNode(content))
-                        }
+                        "~" -> append(child.getTextInNode(content))
                     }
                 }
             }
@@ -683,6 +678,47 @@ private fun childTextWithEmoji(
         }
         val rendered = toString()
         return if (localOnly && rendered.endsWith(":")) rendered.dropLast(1) else rendered
+    }
+}
+
+private fun isTildeToken(node: ASTNode): Boolean =
+    node.type == GFMTokenTypes.TILDE || node.type.name == "~"
+
+private fun AnnotatedString.Builder.appendStrikethrough(
+    content: String,
+    child: ASTNode,
+    annotatorSettings: AnnotatorSettings,
+) {
+    val children = child.children
+    var leadingCount = 0
+    var leadingChars = 0
+    while (leadingCount < children.size && isTildeToken(children[leadingCount])) {
+        leadingChars += children[leadingCount].endOffset - children[leadingCount].startOffset
+        leadingCount++
+    }
+    var trailingCount = 0
+    var trailingChars = 0
+    while (
+        trailingCount < children.size - leadingCount &&
+        isTildeToken(children[children.size - 1 - trailingCount])
+    ) {
+        val token = children[children.size - 1 - trailingCount]
+        trailingChars += token.endOffset - token.startOffset
+        trailingCount++
+    }
+    val inner = children.subList(leadingCount, children.size - trailingCount)
+    if (leadingChars >= 2 && trailingChars >= 2) {
+        pushStyle(SpanStyle(textDecoration = TextDecoration.LineThrough))
+        buildMarkdownAnnotatedString(content, inner, annotatorSettings)
+        pop()
+    } else {
+        for (i in 0 until leadingCount) {
+            append(children[i].getTextInNode(content))
+        }
+        buildMarkdownAnnotatedString(content, inner, annotatorSettings)
+        for (i in children.size - trailingCount until children.size) {
+            append(children[i].getTextInNode(content))
+        }
     }
 }
 

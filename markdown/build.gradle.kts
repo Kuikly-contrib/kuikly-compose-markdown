@@ -16,7 +16,7 @@ plugins {
 }
 
 group = "com.tencent.kuiklybase"
-version = "0.4.5"
+version = "0.4.6"
 
 publishing {
     repositories {
@@ -85,7 +85,7 @@ kotlin {
                 api(libs.kotlinx.coroutines.core)
 
                 api(libs.kuikly.compose)
-                implementation("org.jetbrains.kotlinx:atomicfu:0.25.0") {
+                implementation("org.jetbrains.kotlinx:atomicfu:0.27.0") {
                     exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
                 }
 

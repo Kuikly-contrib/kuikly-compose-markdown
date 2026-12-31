@@ -15,7 +15,7 @@ plugins {
 }
 
 group = "com.tencent.kuiklybase"
-version = "0.4.5-ohos"
+version = "0.4.6-ohos"
 
 publishing {
     repositories {

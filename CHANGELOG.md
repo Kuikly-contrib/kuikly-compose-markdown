@@ -1,3 +1,17 @@
+### [0.4.6] 2026-12-31
+
+1. 表格默认启用 `MarkdownTableColumnWidth.Fit()` 列宽策略与 `LazyRow` 容器，支持多列宽表格横向滚动。
+2. 修复引用式图片解析失败：`resolveImageLink` 查询标签与 `lookupLinkDefinition` / `ReferenceLinkHandlerImpl` 存储的带方括号归一化 Key 对齐，并保留去括号回退查找。
+3. 修复引用链接冲突：`lookupLinkDefinition` 默认仅采集 `LINK_DEFINITION`，并移除内联链接与自动链接渲染时写入 `referenceLinkHandler` 的副作用。
+4. 统一规范化 CRLF / CR 换行符（`normalizeLineEndings`），修复非流式解析路径下 CRLF 表格解析失败问题。
+5. 修复围栏代码块提取逻辑（`extractCodeFenceBody`）：未闭合代码块不再丢失最后一行，空代码块不再显示闭合反引号。
+6. 修复金融/区间文本中单波浪线 `~` 被误判为 GFM 删除线的问题：仅双波浪线 `~~...~~` 应用删除线样式，单波浪线保留原文及内部行内样式。
+7. 上游依赖同步：`kotlinx-coroutines-core` 升级至 `1.10.2`，`atomicfu` 升级至 `0.27.0`（`org.jetbrains:markdown` 已为最新 `0.7.18`）。
+
+### [0.4.6-ohos] 2026-12-31
+
+1. 对应标准版 `0.4.6` 的全部修复与宽表格横向滚动能力，底层继续使用 `com.tencent.kuiklybase:markdown-parser:0.7.18-ohos`。
+
 ### [0.4.5] 2026-12-15
 
 1. 新增通用自定义嵌入卡片扩展能力 `MarkdownCustomBlockRenderer` / `LocalMarkdownCustomBlockRenderers`，支持在 Markdown 正文流中以自定义围栏块（如 ```` ```card:weather ````）内嵌原生 Kuikly Compose 组件，并支持流式未闭合态识别与交互状态保留。

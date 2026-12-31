@@ -72,7 +72,7 @@ fun MarkdownTable(
         )
     },
     onSizeChanged: ((IntSize, MutableMap<Int, Dp>) -> Unit)? = null,
-    columnWidth: ((column: Int) -> MarkdownTableColumnWidth)? = null,
+    columnWidth: ((column: Int) -> MarkdownTableColumnWidth)? = { MarkdownTableColumnWidth.Fit() },
 ) {
     val columnWidths = remember { mutableStateMapOf<Int, Dp>() }
     val rowWidths = remember { mutableStateOf(0.dp) }

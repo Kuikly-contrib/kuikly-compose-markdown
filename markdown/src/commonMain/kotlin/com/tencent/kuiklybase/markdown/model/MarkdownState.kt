@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import com.tencent.kuiklybase.markdown.utils.lookupLinkDefinition
+import com.tencent.kuiklybase.markdown.utils.normalizeLineEndings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -94,7 +95,7 @@ class MarkdownState internal constructor(
     suspend fun parse(content: String, immediate: Boolean) {
         val operation = {
             cancelStreaming()
-            input.content = content
+            input.content = normalizeLineEndings(content)
             parseBlocking()
         }
         if (immediate) mutex.withLock { operation() }
@@ -284,6 +285,7 @@ class MarkdownState internal constructor(
      */
     private fun parseBlocking() {
         try {
+            input.content = normalizeLineEndings(input.content)
             val parsedResult: ASTNode = parseMarkdown(
                 input.flavour,
                 CancellationToken.NonCancellable,
@@ -309,7 +311,7 @@ class MarkdownState internal constructor(
                 override val parent: ASTNode? = null
                 override val children: List<ASTNode> = blocks
             }
-            lookupLinkDefinition(links, root, input.content, recursive = true)
+            lookupLinkDefinition(links, root, input.content, recursive = true, onlyDefinitions = true)
             input.referenceLinkHandler.clear()
             links.onEach { (key, value) -> input.referenceLinkHandler.store(key, value) }
             linkStateFlow.value = links

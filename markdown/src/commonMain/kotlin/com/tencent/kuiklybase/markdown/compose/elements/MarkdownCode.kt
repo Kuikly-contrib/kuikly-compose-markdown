@@ -134,6 +134,30 @@ internal fun splitMarkdownCodeChunks(code: String, chunkCharacters: Int): List<M
     return chunks
 }
 
+/**
+ * Extracts the code body of a [org.intellij.markdown.MarkdownElementTypes.CODE_FENCE] node,
+ * preserving the last line of unclosed fences and returning an empty string for empty fences.
+ */
+internal fun extractCodeFenceBody(content: String, node: ASTNode): String {
+    val children = node.children
+    if (children.isEmpty()) return ""
+    val firstEolIndex = children.indexOfFirst { it.type == MarkdownTokenTypes.EOL }
+    if (firstEolIndex < 0) return ""
+    val bodyStartIndex = firstEolIndex + 1
+    var bodyEndIndex = children.lastIndex
+    if (bodyEndIndex >= bodyStartIndex && children[bodyEndIndex].type == MarkdownTokenTypes.CODE_FENCE_END) {
+        bodyEndIndex--
+    }
+    if (bodyEndIndex >= bodyStartIndex && children[bodyEndIndex].type == MarkdownTokenTypes.EOL) {
+        bodyEndIndex--
+    }
+    if (bodyStartIndex > bodyEndIndex) return ""
+    val start = children[bodyStartIndex].startOffset
+    val end = children[bodyEndIndex].endOffset
+    if (start >= end) return ""
+    return content.subSequence(start, end).toString().replaceIndent()
+}
+
 @Composable
 fun MarkdownCodeFence(
     content: String,
@@ -153,11 +177,8 @@ fun MarkdownCodeFence(
     // CODE_FENCE_START, FENCE_LANG, EOL, {content // CODE_FENCE_CONTENT // x-times}
 
     val language = node.findChildOfType(MarkdownTokenTypes.FENCE_LANG)?.getTextInNode(content)?.toString()
-    if (node.children.size >= 3) {
-        val start = node.children[2].startOffset
-        val minCodeFenceCount = if (language != null && node.children.size > 3) 3 else 2
-        val end = node.children[(node.children.size - 2).coerceAtLeast(minCodeFenceCount)].endOffset
-        val body = content.subSequence(start, end).toString().replaceIndent()
+    if (node.children.size >= 2) {
+        val body = extractCodeFenceBody(content, node)
         val customRenderer = resolveMarkdownCustomBlockRenderer(language, LocalMarkdownCustomBlockRenderers.current)
         if (customRenderer != null) {
             val isComplete = node.findChildOfType(MarkdownTokenTypes.CODE_FENCE_END) != null
@@ -185,6 +206,7 @@ fun MarkdownCodeBlock(
         MarkdownCode(code = code, language = language, style = style)
     },
 ) {
+    if (node.children.isEmpty()) return
     val start = node.children[0].startOffset
     val end = node.children[node.children.size - 1].endOffset
     val language = node.findChildOfType(MarkdownTokenTypes.FENCE_LANG)?.getTextInNode(content)?.toString()
