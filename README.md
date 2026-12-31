@@ -35,6 +35,8 @@
 - 🎨 **可自定义颜色**（`MarkdownColors`）与 **排版样式**（`MarkdownTypography`）
 - ⚡ **流式渲染**：支持 SSE 等流式数据逐步渲染，适配 AI 对话场景
 
+当前未支持与仅部分具备的能力见 [`UNSUPPORTED_CAPABILITIES.md`](UNSUPPORTED_CAPABILITIES.md)。Demo 页 `markdown_coverage` 按 [PARSER_COVERAGE_ANALYSIS.md](https://github.com/huarangmeng/Markdown/blob/master/markdown-parser/PARSER_COVERAGE_ANALYSIS.md) 逐项对照渲染结果。
+
 ## 平台支持
 
 | 平台 | 支持 |
